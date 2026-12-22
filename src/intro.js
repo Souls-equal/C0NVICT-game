@@ -35,7 +35,7 @@ export function playCinematicIntro(playerId) {
         originalPos: api.getPosition(playerId),
         currentTextIdx: -1
     };
-    
+
     api.setClientOption(playerId, "fogChunkDistanceOverride", 1000);
     api.setClientOption(playerId, "fogColourOverride", null);
     api.setClientOption(playerId, "invincible", true);
@@ -51,7 +51,7 @@ export function playCinematicIntro(playerId) {
         letterbox: true,
         hideHud: true
     });
-    
+
     api.setClientOption(playerId, "cameraTint", [0, 0, 0, 1]);
     api.setClientOption(playerId, "middleTextUpper", [
         { str: "Loading World...\n", style: { color: "white", fontWeight: "bold", fontSize: "2em" } }
@@ -60,7 +60,7 @@ export function playCinematicIntro(playerId) {
 
 export function tickIntro() {
     const now = api.now();
-    
+
     for (let pId in playersInIntro) {
         if (!api.playerIsInGame(pId)) {
             delete playersInIntro[pId];
@@ -69,13 +69,13 @@ export function tickIntro() {
 
         const data = playersInIntro[pId];
         const elapsed = now - data.startTime;
-        
+
         if (now >= data.endTime) {
             api.setClientOption(pId, "gameCamera", {
                 mode: "default",
                 transition: { outMs: 2000, holdMs: 500, inMs: 2000 }
             });
-            
+
             api.setClientOption(pId, "cameraTint", null);
             api.setClientOption(pId, "fogChunkDistanceOverride", 0.6);
             api.setClientOption(pId, "fogColourOverride", "#000000");
@@ -86,7 +86,7 @@ export function tickIntro() {
             api.setClientOption(pId, "middleTextLower", "");
             api.setPlayerOpacity(pId, 1);
             api.setPosition(pId, data.originalPos);
-            
+
             delete playersInIntro[pId];
         } else {
             if (elapsed >= 5000 && data.currentTextIdx === -1) {
@@ -101,7 +101,7 @@ export function tickIntro() {
                     textIdx = i;
                 }
             }
-            
+
             if (textIdx !== data.currentTextIdx && textIdx >= 0) {
                 data.currentTextIdx = textIdx;
                 const txt = INTRO_TEXTS[textIdx];
@@ -125,7 +125,7 @@ export function tickIntro() {
                     camPos = KEYFRAMES[KEYFRAMES.length-1].position;
                 }
             }
-            
+
             api.setPosition(pId, camPos);
         }
     }

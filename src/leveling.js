@@ -1,3 +1,5 @@
+import { playerLevel } from "./state.js";
+
 export const LEVEL_DB_KEY = "lvl";
 export const KILLS_DB_KEY = "lvlKills";
 
@@ -6,7 +8,8 @@ export const MAX_LEVEL = 999;
 
 export const KILLS_PER_LEVEL = 10;
 
-export const levelCache = {};
+// Le cache de niveau est aussi l'état joueur partagé avec les nametags et le podium.
+export const levelCache = playerLevel;
 export const killCache = {};
 
 const isNum = (v) => typeof v === "number" && isFinite(v);

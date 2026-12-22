@@ -1,4 +1,5 @@
 import { randIn, emit, boxAround, dirBox, findGround, queueDamage, colorLine, speedLine, count, alpha } from "./utils.js";
+import { eqMeshes } from "./state.js";
 
 export const castEarthquake = (casterId) => {
   let myId = casterId;
@@ -11,7 +12,7 @@ export const castEarthquake = (casterId) => {
   const center = [p[0], groundY + 0.1, p[2]];
   try { api.shakePlayerCamera(myId, 1, 900); } catch (e) {}
 
-  if (globalThis.__eqMeshes.length < 180) {
+  if (eqMeshes.length < 180) {
     const now = api.now();
     const spawnBlockMesh = (bx, bz, delay, isRaised) => {
       const gy = findGround(bx, bz, groundY);
@@ -24,7 +25,7 @@ export const castEarthquake = (casterId) => {
       const baseY = gy - 0.55, lift = isRaised ? randIn(0.35, 0.95) : randIn(0.08, 0.22);
       api.setPosition(id, ix + 0.5, baseY, iz + 0.5);
       try { api.setEntityHeading(id, randIn(-0.45, 0.45)); } catch (e) {}
-      globalThis.__eqMeshes.push({ id, x: ix + 0.5, z: iz + 0.5, baseY, lift, delay, dur: randIn(1.3, 1.75), start: now, phase: randIn(0, 6.28) });
+      eqMeshes.push({ id, x: ix + 0.5, z: iz + 0.5, baseY, lift, delay, dur: randIn(1.3, 1.75), start: now, phase: randIn(0, 6.28) });
     };
     const spawnCrackBox = (cx, cz, heading, delay) => {
       const gy = findGround(cx, cz, groundY);
@@ -33,7 +34,7 @@ export const castEarthquake = (casterId) => {
       const baseY = gy - 0.14;
       api.setPosition(id, cx, baseY, cz);
       try { api.setEntityHeading(id, heading); } catch (e) {}
-      globalThis.__eqMeshes.push({ id, x: cx, z: cz, baseY, lift: 0.2, delay, dur: 1.85, start: now, phase: randIn(0, 6.28) });
+      eqMeshes.push({ id, x: cx, z: cz, baseY, lift: 0.2, delay, dur: 1.85, start: now, phase: randIn(0, 6.28) });
     };
     for (let c = 0; c < CRACKS; c++) {
       const baseAng = (c / CRACKS) * Math.PI * 2 + randIn(-0.15, 0.15);
@@ -81,7 +82,7 @@ export const castEarthquake = (casterId) => {
       emit(Object.assign({ texture: TEX.rock, minLifeTime: life, maxLifeTime: life, minEmitPower: 0, maxEmitPower: 0.06, minSize: 0.3, maxSize: 0.55, manualEmitCount: count(7), colorGradients: colorLine(life, delay, [[0, alpha(COL.crack, 0.95), alpha(COL.rock, 0.95)], [0.75, alpha(COL.crack, 0.9), alpha(COL.rock, 0.9)], [1, alpha(COL.crack, 0), alpha(COL.rock, 0)]]), velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }] }, boxAround([sx, sy + 0.08, sz], 0.55, 0.03, 0.55)));
     }
   }
-  
+
   emit(Object.assign({ texture: TEX.dust, minLifeTime: 2.3, maxLifeTime: 2.3, minEmitPower: 0.45, maxEmitPower: 1.2, minSize: 1.6, maxSize: 2.7, manualEmitCount: count(16), colorGradients: colorLine(2.3, 0.25, [[0, alpha(COL.dust, 0), alpha(COL.dustDark, 0)], [0.2, alpha(COL.dust, 0.38), alpha(COL.dustDark, 0.38)], [1, alpha(COL.dust, 0), alpha(COL.dustDark, 0)]]), velocityGradients: speedLine(2.3, 0.25, [[0, 1], [1, 0.4]]) }, dirBox([-0.25, 0.3, -0.25], [0.25, 0.75, 0.25]), boxAround([center[0], center[1] + 0.3, center[2]], RADIUS * 0.65, 0.2, RADIUS * 0.65)));
 
   queueDamage({ delaySec: 0.1, casterId, center, radius: RADIUS, dmg: 100, aoe: true, kb: 4, liftY: 5 });

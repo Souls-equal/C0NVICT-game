@@ -23,13 +23,13 @@ function updateTutorialText(playerId, stepIndex) {
         api.setClientOption(playerId, "groundArrowPath", null);
         api.setClientOption(playerId, "middleTextLower", "");
         api.sendMessage(playerId, "Congratulations! You have completed the tutorial.", { color: "lime" });
-        
+
         api.setPlayerDbValue(playerId, "tutorial_completed", 1);
         return;
     }
 
     const currentStep = TUTORIAL_STEPS[stepIndex];
-    
+
     api.setClientOption(playerId, "middleTextLower", [
         {
             str: currentStep.text,
@@ -38,17 +38,17 @@ function updateTutorialText(playerId, stepIndex) {
     ]);
 
     if (stepIndex === 4) {
-        playerMobKills[playerId] = 0; 
+        playerMobKills[playerId] = 0;
     }
 }
 
 export function onTutorialMobKilled(playerId) {
     const stepIndex = playerTutorialState[playerId];
-    
-    if (stepIndex === 4) { 
+
+    if (stepIndex === 4) {
         playerMobKills[playerId]++;
         const kills = playerMobKills[playerId];
-        
+
         if (kills >= 3) {
             playerTutorialState[playerId] = 5;
             updateTutorialText(playerId, 5);
@@ -65,27 +65,27 @@ export function onTutorialMobKilled(playerId) {
 
 export function tickTutorial() {
     const pids = api.getPlayerIds();
-    
+
     for (const pId of pids) {
         const stepIndex = playerTutorialState[pId];
-        
+
         if (stepIndex !== undefined && stepIndex < TUTORIAL_STEPS.length) {
             const currentStep = TUTORIAL_STEPS[stepIndex];
-            
-            api.setClientOption(pId, "groundArrowPath", { 
-                target: currentStep.target, 
-                colour: currentStep.colour 
+
+            api.setClientOption(pId, "groundArrowPath", {
+                target: currentStep.target,
+                colour: currentStep.colour
             });
 
             if (currentStep.checkDist === false) continue;
 
             const pPos = api.getPosition(pId);
-            
+
             if (pPos) {
                 const dx = pPos[0] - currentStep.target[0];
                 const dz = pPos[2] - currentStep.target[2];
                 const dist = Math.sqrt(dx * dx + dz * dz);
-                
+
                 if (dist <= 4.0) {
                     playerTutorialState[pId] = stepIndex + 1;
                     updateTutorialText(pId, stepIndex + 1);

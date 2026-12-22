@@ -6,8 +6,7 @@ import { castDrillRun } from "./drill_run.js";
 import { castHurricane } from "./hurricane.js";
 import { castIceWand, castLightningWand, castFireCannon } from "./spells.js";
 import { COST_ICE, COST_LIGHTNING, COST_FIRE, MAX_MANA, DEVELOPERS } from "./constants.js";
-import { playerMana } from "./state.js";
-import { getManaBarStr } from "./mana.js";
+import { playerMana, getManaBarStr, spellMultipliers } from "./state.js";
 
 export const SP_REWARD = { mob: 2, boss: 25 };
 const START_POINTS = 0;
@@ -184,8 +183,7 @@ const castSpell = (pid, spellId, level) => {
   cds[s.id] = now + cd * 1000;
   try { api.initiateMiddleScreenBar(pid, Math.round(cd * 1000), true); } catch (e) {}
   if (!s.selfMana && s.mana > 0) playerMana[pid] = mana - s.mana;
-  globalThis.__spellMult = globalThis.__spellMult || {};
-  globalThis.__spellMult[pid] = dmgMult(level);
+  spellMultipliers[pid] = dmgMult(level);
   try { s.cast(pid); } catch (e) {}
   return true;
 };

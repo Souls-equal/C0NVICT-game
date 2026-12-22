@@ -43,14 +43,14 @@ export const castIcicleCrash = (casterId) => {
     const hit = delay + FALL, hl = hit + 0.9;
     emit(Object.assign({ texture: TEX.shard, minLifeTime: hl, maxLifeTime: hl, minEmitPower: 4, maxEmitPower: 9, minSize: 0.08, maxSize: 0.2, manualEmitCount: count(36), gravity: [0, -10, 0], colorGradients: colorLine(hl, hit, [[0, alpha(COL.white, 0.95), alpha(COL.cyan, 0.95)], [1, alpha(COL.blue, 0), alpha(COL.cyan, 0)]]), velocityGradients: speedLine(hl, hit, [[0, 1], [1, 1]]) }, dirBox([-1, 0.2, -1], [1, 1.3, 1]), boxAround(land, 0.25, 0.05, 0.25)));
     emit(Object.assign({ texture: TEX.spark, minLifeTime: hl, maxLifeTime: hl, minEmitPower: 3, maxEmitPower: 7, minSize: 0.14, maxSize: 0.28, manualEmitCount: count(14), gravity: [0, -4, 0], colorGradients: colorLine(hl, hit, [[0, alpha(COL.white, 0.95), alpha(COL.cyan, 0.95)], [1, alpha(COL.cyan, 0), alpha(COL.white, 0)]]), velocityGradients: speedLine(hl, hit, [[0, 1], [1, 0.6]]) }, dirBox([-1, 0.1, -1], [1, 1.2, 1]), boxAround(land, 0.25, 0.1, 0.25)));
-    
+
     queueDamage({ delaySec: hit, casterId, center: land, radius: 2.5, targetId: target ? target.id : null, dmg: 85, aoe: true, kb: 2, liftY: 3 });
 
     const rl = hit + 0.45;
     emit(Object.assign({ texture: TEX.shard, minLifeTime: rl, maxLifeTime: rl, minEmitPower: 6, maxEmitPower: 8, minSize: 0.2, maxSize: 0.35, manualEmitCount: count(30), colorGradients: colorLine(rl, hit, [[0, alpha(COL.cyan, 0.75), alpha(COL.white, 0.75)], [1, alpha(COL.blue, 0), alpha(COL.cyan, 0)]]), velocityGradients: speedLine(rl, hit, [[0, 1], [1, 0.3]]) }, dirBox([-1, 0, -1], [1, 0.02, 1]), boxAround(land, 0.15, 0.03, 0.15)));
     const ml = hit + 1.4;
     emit(Object.assign({ texture: TEX.mist, minLifeTime: ml, maxLifeTime: ml, minEmitPower: 0.6, maxEmitPower: 1.6, minSize: 0.8, maxSize: 1.4, manualEmitCount: count(5), colorGradients: colorLine(ml, hit, [[0, alpha(COL.white, 0.45), alpha(COL.cyan, 0.45)], [1, alpha(COL.white, 0), alpha(COL.cyan, 0)]]), velocityGradients: speedLine(ml, hit, [[0, 1], [1, 0.3]]) }, dirBox([-0.4, 0.2, -0.4], [0.4, 0.8, 0.4]), boxAround(land, 0.4, 0.1, 0.4)));
-    
+
     const spikeLife = hit + 1.5;
     const spikes = [{ y: 0.35, size: [0.5, 0.7], n: 4 }, { y: 0.95, size: [0.32, 0.45], n: 3 }, { y: 1.5, size: [0.16, 0.26], n: 3 }];
     for (const sp of spikes) {
