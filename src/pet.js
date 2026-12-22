@@ -1,21 +1,21 @@
-allActivePets = [];
-sleepingPets = [];
-MAX_PETS_PER_PLAYER = 1;
-PET_MAX_HP = 200;
+const allActivePets = [];
+const sleepingPets = [];
+const MAX_PETS_PER_PLAYER = 1;
+const PET_MAX_HP = 200;
 
-PET_DAMAGE_GOLEM = 15;
-PET_DAMAGE_SLIME = 10;
-PET_DAMAGE_SHRIMP = 12;
-PET_DAMAGE_SEEDLING = 8;
-PET_DAMAGE_HARMONIZER = 10;
+const PET_DAMAGE_GOLEM = 15;
+const PET_DAMAGE_SLIME = 10;
+const PET_DAMAGE_SHRIMP = 12;
+const PET_DAMAGE_SEEDLING = 8;
+const PET_DAMAGE_HARMONIZER = 10;
 
-PET_ATTACK_COOLDOWN = 1000;
+const PET_ATTACK_COOLDOWN = 1000;
 
-PET_REACH_GOLEM = 2.5;
-PET_REACH_SLIME = 12;
-PET_REACH_SHRIMP = 8;
-PET_REACH_SEEDLING = 6;
-PET_REACH_HARMONIZER = 4;
+const PET_REACH_GOLEM = 2.5;
+const PET_REACH_SLIME = 12;
+const PET_REACH_SHRIMP = 8;
+const PET_REACH_SEEDLING = 6;
+const PET_REACH_HARMONIZER = 4;
 
 const M1 = {
     head:   { pos: [0, 0.885, 0], rot: [0, 0, 0] },
@@ -24,7 +24,7 @@ const M1 = {
     eyeR:   { pos: [0.36, 0.885, 0.55], rot: [0, 0, 0] },
     pupilL: { pos: [-0.355, 0.885, 0.68], rot: [0, 0, 0] },
     pupilR: { pos: [0.3645, 0.885, 0.68], rot: [0, 0, 0] },
-    mouth:  { pos: [0.005, 0.8, 0.6], rot: [0, 0, 0] }, 
+    mouth:  { pos: [0.005, 0.8, 0.6], rot: [0, 0, 0] },
     toothL: { pos: [-0.354, 0.875, 0.6], rot: [0, 0, 0] },
     toothR: { pos: [0.346, 0.875, 0.6], rot: [0, 0, 0] },
     wing1:  { pos: [-0.75, 1.385, -0.615], rot: [0, 0, 0] },
@@ -38,7 +38,7 @@ const M1 = {
 };
 
 const M2 = {
-    head:   { pos: [0, 1.25, 0.0018], rot: [-0.7, 0, 0] }, 
+    head:   { pos: [0, 1.25, 0.0018], rot: [-0.7, 0, 0] },
     body:   { pos: [0, 0.385, 0.1918], rot: [0, 0, 0] },
     eyeL:   { pos: [-0.3, 1.6083, 0.5043], rot: [-0.7, 0, 1.5708] },
     eyeR:   { pos: [0.3, 1.6083, 0.5043], rot: [-0.7, 0, 1.5708] },
@@ -79,7 +79,7 @@ const OPTS = {
 
 function lerp(a, b, t) { return a + (b - a) * t; }
 
-removeSpecificPet = (petIndex) => {
+const removeSpecificPet = (petIndex) => {
     let pet = allActivePets[petIndex];
     if (pet) {
         pet.parts.forEach(id => {
@@ -89,7 +89,7 @@ removeSpecificPet = (petIndex) => {
     }
 };
 
-hidePetOnLeave = (petIndex) => {
+const hidePetOnLeave = (petIndex) => {
     let pet = allActivePets[petIndex];
     if (!pet) return;
     pet.parts.forEach(id => {
@@ -106,7 +106,7 @@ hidePetOnLeave = (petIndex) => {
     allActivePets.splice(petIndex, 1);
 };
 
-updatePetUI = (pet) => {
+const updatePetUI = (pet) => {
     if (!pet) return;
     const barLength = 8;
     const filled = Math.max(0, Math.round((pet.hp / PET_MAX_HP) * barLength));
@@ -163,7 +163,7 @@ export function onPlayerClickPet(pId, wasAlt) {
     }
 }
 
-spawnGolem = (pId, savedHp, savedFacing) => {
+const spawnGolem = (pId, savedHp, savedFacing) => {
     const pPos = api.getPosition(pId);
     const torsoId = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Block of Gold", size: [0.6, 0.5, 0.4] });
     const headId = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Block of Gold", size: [0.5, 0.5, 0.5] });
@@ -186,7 +186,7 @@ spawnGolem = (pId, savedHp, savedFacing) => {
     }
 };
 
-spawnIceSlime = (pId, savedHp, savedFacing) => {
+const spawnIceSlime = (pId, savedHp, savedFacing) => {
     const pPos = api.getPosition(pId);
     const bodyId = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Ice", size: [0.8, 0.8, 0.8] });
     const eyeLId = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Black Concrete", size: [0.15, 0.15, 0.15] });
@@ -207,7 +207,7 @@ spawnIceSlime = (pId, savedHp, savedFacing) => {
     }
 };
 
-spawnShrimp = (pId, savedHp, savedFacing) => {
+const spawnShrimp = (pId, savedHp, savedFacing) => {
     const pPos = api.getPosition(pId);
 
     const head = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Orange Baked Clay", size: [0.4, 0.3, 0.34] });
@@ -246,9 +246,9 @@ spawnShrimp = (pId, savedHp, savedFacing) => {
     }
 };
 
-spawnSeedling = (pId, savedHp, savedFacing) => {
+const spawnSeedling = (pId, savedHp, savedFacing) => {
     const pPos = api.getPosition(pId);
-    
+
     const pet = {
         type: "seedling",
         ownerDbId: api.getPlayerDbId(pId),
@@ -262,7 +262,7 @@ spawnSeedling = (pId, savedHp, savedFacing) => {
         facing: savedFacing || 0,
         walkTime: 0,
         spawnTime: api.now(),
-        mouthOpen: 0, 
+        mouthOpen: 0,
         biteAnim: 0
     };
 
@@ -281,7 +281,7 @@ spawnSeedling = (pId, savedHp, savedFacing) => {
     }
 };
 
-spawnHarmonizer = (pId, savedHp, savedFacing) => {
+const spawnHarmonizer = (pId, savedHp, savedFacing) => {
     const pPos = api.getPosition(pId);
     const head = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Purple Concrete", size: [1.12, 1.08, 0.92] });
     const mask = api.attemptCreateMeshEntity("BloxdBlock", { blockName: "Purple Ceramic", size: [0.88, 0.82, 0.01] });
@@ -531,17 +531,17 @@ export function tickPet() {
             }
         }
         else if (pet.type === "seedling") {
-            let targetT = 0; 
-            if (targetPos) targetT = 1; 
+            let targetT = 0;
+            if (targetPos) targetT = 1;
 
             if (pet.combatTarget && targetPos && dist <= 1.6 && now > pet.lastAttack + 1000) {
                 try { api.applyHealthChange(pet.combatTarget, -PET_DAMAGE_SEEDLING, ownerSessionId); } catch (e) { pet.combatTarget = null; }
                 try { api.playSound(ownerSessionId, "eat1", 0.9, 1.4, { playerIdOrPos: targetPos }); } catch (e) {}
                 pet.lastAttack = now;
-                pet.biteAnim = 1; 
+                pet.biteAnim = 1;
             }
 
-            if (pet.biteAnim > 0.1) targetT = 0; 
+            if (pet.biteAnim > 0.1) targetT = 0;
 
             pet.biteAnim *= 0.85;
             if (pet.biteAnim < 0.05) pet.biteAnim = 0;
@@ -551,7 +551,7 @@ export function tickPet() {
             if (pet.mouthOpen > 0.99) pet.mouthOpen = 1;
 
             const t = pet.mouthOpen;
-            const easeT = Math.sin(t * Math.PI / 2); 
+            const easeT = Math.sin(t * Math.PI / 2);
 
             const fX = Math.sin(pet.facing);
             const fZ = Math.cos(pet.facing);
@@ -566,15 +566,15 @@ export function tickPet() {
 
             for (const key in M1) {
                 if (!pet[key]) continue;
-                
+
                 const m1 = M1[key];
                 const m2 = M2[key];
 
                 const px = lerp(m1.pos[0], m2.pos[0], t);
                 const py = lerp(m1.pos[1], m2.pos[1], easeT);
-                const pz = m1.pos[2]; 
+                const pz = m1.pos[2];
 
-                const rx = lerp(m1.rot[0], -m2.rot[0], t); 
+                const rx = lerp(m1.rot[0], -m2.rot[0], t);
                 const ry = lerp(m1.rot[1], m2.rot[1], t);
                 const rz = lerp(m1.rot[2], m2.rot[2], t);
 

@@ -1,5 +1,5 @@
 import { FREQUENT_JOINERS, DEVELOPERS, TESTERS } from "./constants.js";
-import { playerColors, playerLevel } from "./state.js";
+import { playerColors } from "./state.js";
 import { getLevel } from "./leveling.js";
 
 const STATUS = {

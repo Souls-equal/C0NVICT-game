@@ -1,6 +1,8 @@
 import { COST_ICE, COST_LIGHTNING, COST_FIRE, LIGHTNING_DAMAGE } from "./constants.js";
-import { playerMana, pendingFires, burningEntities } from "./state.js";
-import { ensureMana } from "./mana.js";
+import { playerMana, ensureMana, isPlayerOnline } from "./state.js";
+import { setTimeout as scheduleTimeout } from "./scheduler.js";
+
+const burningEntities = [];
 
 export function castIceWand(playerId) {
   ensureMana(playerId);
@@ -108,7 +110,7 @@ export function castFireCannon(playerId) {
     manualEmitCount: 50, hideDist: 100
   });
 
-  pendingFires.push({ pId: playerId, fireAt: api.now() + 2600 });
+  scheduleTimeout(() => fireCannon(playerId), 2600);
 }
 
 export function handleSpellClick(playerId) {
@@ -121,46 +123,41 @@ export function handleSpellClick(playerId) {
   if (itemName === "Fire Cannon") return castFireCannon(playerId);
 }
 
-export function processPendingFires(now) {
-  for (let i = pendingFires.length - 1; i >= 0; i--) {
-    const shot = pendingFires[i];
-    if (now < shot.fireAt) continue;
-    if (!shot.pId) { pendingFires.splice(i, 1); continue; }
+function fireCannon(playerId) {
+  const now = api.now();
+  if (!playerId || !isPlayerOnline(playerId)) return;
 
-    const p2 = api.getPosition(shot.pId);
-    const facing = api.getPlayerFacingInfo(shot.pId);
-    const lookDir = facing.dir;
+  const p2 = api.getPosition(playerId);
+  const facing = api.getPlayerFacingInfo(playerId);
+  const lookDir = facing.dir;
 
-    api.playParticleEffect({
-      texture: "effect_5", minLifeTime: 0.6, maxLifeTime: 1.2, minEmitPower: 35, maxEmitPower: 45, minSize: 0.6, maxSize: 1.0,
-      gravity: [0, 0, 0], velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
-      colorGradients: [{ timeFraction: 0, minColor: [255, 0, 0, 1], maxColor: [255, 50, 0, 1] }],
-      blendMode: 1, dir1: [lookDir[0], lookDir[1], lookDir[2]], dir2: [lookDir[0] * 1.1, lookDir[1] * 1.1, lookDir[2] * 1.1],
-      pos1: [p2[0], p2[1] + 1.4, p2[2]], pos2: [p2[0], p2[1] + 1.4, p2[2]], manualEmitCount: 80, hideDist: 200
-    });
+  api.playParticleEffect({
+    texture: "effect_5", minLifeTime: 0.6, maxLifeTime: 1.2, minEmitPower: 35, maxEmitPower: 45, minSize: 0.6, maxSize: 1.0,
+    gravity: [0, 0, 0], velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],
+    colorGradients: [{ timeFraction: 0, minColor: [255, 0, 0, 1], maxColor: [255, 50, 0, 1] }],
+    blendMode: 1, dir1: [lookDir[0], lookDir[1], lookDir[2]], dir2: [lookDir[0] * 1.1, lookDir[1] * 1.1, lookDir[2] * 1.1],
+    pos1: [p2[0], p2[1] + 1.4, p2[2]], pos2: [p2[0], p2[1] + 1.4, p2[2]], manualEmitCount: 80, hideDist: 200
+  });
 
-    api.playSound(shot.pId, "cannonFire1", 1, 0.8, { playerIdOrPos: p2 });
+  api.playSound(playerId, "cannonFire1", 1, 0.8, { playerIdOrPos: p2 });
 
-    api.getMobIds().forEach(tId => {
-      try {
-        if (!api.isAlive(tId)) return;
-        const tPos = api.getPosition(tId);
-        if (!tPos) return;
-        const dx = tPos[0] - p2[0], dy = tPos[1] - (p2[1] + 1.4), dz = tPos[2] - p2[2];
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 15) {
-          const dot = (dx / dist) * lookDir[0] + (dy / dist) * lookDir[1] + (dz / dist) * lookDir[2];
-          if (dot > 0.9) {
-            api.attemptApplyDamage({ eId: shot.pId, hitEId: tId, attemptedDmgAmt: 40, withItem: "Fire Cannon" });
-            api.applyEffect(tId, "BurnEffect", 5000, { icon: "Fireball", displayName: "Burn 🔥" });
-            burningEntities.push({ id: tId, endTime: now + 5000, nextDmg: now + 1000, attacker: shot.pId });
-          }
+  api.getMobIds().forEach(tId => {
+    try {
+      if (!api.isAlive(tId)) return;
+      const tPos = api.getPosition(tId);
+      if (!tPos) return;
+      const dx = tPos[0] - p2[0], dy = tPos[1] - (p2[1] + 1.4), dz = tPos[2] - p2[2];
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist < 15) {
+        const dot = (dx / dist) * lookDir[0] + (dy / dist) * lookDir[1] + (dz / dist) * lookDir[2];
+        if (dot > 0.9) {
+          api.attemptApplyDamage({ eId: playerId, hitEId: tId, attemptedDmgAmt: 40, withItem: "Fire Cannon" });
+          api.applyEffect(tId, "BurnEffect", 5000, { icon: "Fireball", displayName: "Burn 🔥" });
+          burningEntities.push({ id: tId, endTime: now + 5000, nextDmg: now + 1000, attacker: playerId });
         }
-      } catch (e) {}
-    });
-
-    pendingFires.splice(i, 1);
-  }
+      }
+    } catch (e) {}
+  });
 }
 
 export function processBurningEntities(now) {

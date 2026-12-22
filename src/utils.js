@@ -1,3 +1,6 @@
+import { setTimeout as scheduleTimeout } from "./scheduler.js";
+import { isPlayerOnline } from "./state.js";
+
 export const alpha = (c, a) => [c[0], c[1], c[2], a];
 export const count = (v) => Math.max(1, Math.round(v * 1));
 export const randIn = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -166,7 +169,12 @@ export const findTargetMob = (casterId, maxRange) => {
 };
 
 export const queueDamage = (opts) => {
-  globalThis.__dmgQueue.push(Object.assign({ at: api.now() + (opts.delaySec || 0) * 1000, kb: 2.2, liftY: 0, aoe: true }, opts));
+  const damage = Object.assign({ kb: 2.2, liftY: 0, aoe: true }, opts);
+  const delay = Math.max(0, (opts.delaySec || 0) * 1000);
+  return scheduleTimeout(() => {
+    if (opts.casterId !== undefined && !isPlayerOnline(opts.casterId)) return;
+    try { applySpellDamage(damage); } catch (e) {}
+  }, delay);
 };
 
 export const applySpellDamage = (opts) => {

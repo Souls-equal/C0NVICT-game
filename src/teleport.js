@@ -1,3 +1,6 @@
+import { setTimeout as scheduleTimeout, cancel as cancelScheduled } from "./scheduler.js";
+import { isPlayerOnline } from "./state.js";
+
 const DESTINATIONS = [
     { name: "Starter Island", pos: [-42, -173, 19] },
     { name: "Le Fort En Gres", pos: [-23.5, -173, -45.5] },
@@ -14,6 +17,7 @@ const DESTINATIONS = [
 let teleportingPlayers = {};
 let teleportIndexes = {};
 let pendingTeleports = {};
+const teleportTimers = {};
 
 export function selfHealWaypoints() {
     const listStr = api.getLobbyDbValue("all_waypoint_data");
@@ -40,9 +44,9 @@ export function selfHealWaypoints() {
             try { api.deleteLobbyDbValue(w.key); } catch (e) {}
         }
 
-        const npcId = api.attemptCreateMeshEntity("Person", { 
-            size: 1, 
-            textures: { head: "portal_mage", body: "portal_mage" } 
+        const npcId = api.attemptCreateMeshEntity("Person", {
+            size: 1,
+            textures: { head: "portal_mage", body: "portal_mage" }
         });
         if (!npcId) {
             api.log("[SelfHealWaypoints] Failed to spawn #" + i + " at " + w.pos.join(","));
@@ -54,8 +58,8 @@ export function selfHealWaypoints() {
         api.setTargetedPlayerSettingForEveryone(npcId, "interactable", true, true);
         api.setTargetedPlayerSettingForEveryone(npcId, "interactionPrompt", "Use Waypoint", true);
         api.setTargetedPlayerSettingForEveryone(npcId, "lockHeadToBody", true, true);
-        api.setTargetedPlayerSettingForEveryone(npcId, "nameTagInfo", { 
-            content: [{ str: "Fast Travel", style: { color: "#ff77ff", fontWeight: "bold" } }] 
+        api.setTargetedPlayerSettingForEveryone(npcId, "nameTagInfo", {
+            content: [{ str: "Fast Travel", style: { color: "#ff77ff", fontWeight: "bold" } }]
         }, true);
 
         api.setLobbyDbValue(w.key, npcId);
@@ -97,26 +101,26 @@ export function spawnAllWaypoints() {
             continue;
         }
 
-        const npcId = api.attemptCreateMeshEntity("Person", { 
-            size: 1, 
-            textures: { head: "portal_mage", body: "portal_mage" } 
+        const npcId = api.attemptCreateMeshEntity("Person", {
+            size: 1,
+            textures: { head: "portal_mage", body: "portal_mage" }
         });
-        
+
         if (npcId) {
             api.setPosition(npcId, data.pos);
             api.setEntityRotation(npcId, 0, Math.PI, 0);
             api.setTargetedPlayerSettingForEveryone(npcId, "interactable", true, true);
             api.setTargetedPlayerSettingForEveryone(npcId, "interactionPrompt", "Use Waypoint", true);
             api.setTargetedPlayerSettingForEveryone(npcId, "lockHeadToBody", true, true);
-            api.setTargetedPlayerSettingForEveryone(npcId, "nameTagInfo", { 
-                content: [{ str: "Fast Travel", style: { color: "#ff77ff", fontWeight: "bold" } }] 
+            api.setTargetedPlayerSettingForEveryone(npcId, "nameTagInfo", {
+                content: [{ str: "Fast Travel", style: { color: "#ff77ff", fontWeight: "bold" } }]
             }, true);
-            
+
             data.id = npcId;
             updated = true;
         }
     }
-    
+
     if (updated) {
         api.setLobbyDbValue("all_waypoint_data", JSON.stringify(list));
     }
@@ -127,17 +131,17 @@ export function handleTeleportClick(playerId, targetEId) {
 
     let listStr = api.getLobbyDbValue("all_waypoint_data");
     if (!listStr) return;
-    
+
     let list = typeof listStr === "string" ? JSON.parse(listStr) : listStr;
     let isValidWaypoint = false;
-    
+
     for (let data of list) {
         if (data.id === targetEId) {
             isValidWaypoint = true;
             break;
         }
     }
-    
+
     if (!isValidWaypoint) return;
 
     teleportIndexes[playerId] = 0;
@@ -147,7 +151,7 @@ export function handleTeleportClick(playerId, targetEId) {
 function showTravelMenu(playerId) {
     let idx = teleportIndexes[playerId] || 0;
     if (idx >= DESTINATIONS.length) idx = 0;
-    
+
     const dest = DESTINATIONS[idx];
     const reqId = api.addUiRequest(playerId, {
         type: "standard",
@@ -155,7 +159,7 @@ function showTravelMenu(playerId) {
         acceptText: "Travel",
         denyText: "Next Island"
     }, 20000);
-    
+
     pendingTeleports[reqId] = { playerId: playerId, dest: dest, index: idx };
 }
 
@@ -173,34 +177,39 @@ export function handleTeleportResponse(playerId, uiRequestId, response) {
 }
 
 export function startTeleport(playerId, destName, destPos) {
-    teleportingPlayers[playerId] = {
-        endTime: api.now() + 3000,
-        targetPos: destPos
-    };
+  if (teleportTimers[playerId]) cancelScheduled(teleportTimers[playerId]);
+  teleportingPlayers[playerId] = { targetPos: destPos };
 
-    api.setClientOption(playerId, "cameraTint", [0.6, 0.2, 0.8, 0.4]);
-    
-    api.setClientOption(playerId, "middleTextUpper", [
-        { str: "T R A V E L L I N G   T O\n\n", style: { color: "#ff55ff", fontSize: "1.2em", fontWeight: "bold" } },
-        { str: destName, style: { color: "white", fontSize: "3em", fontWeight: "bold" } }
-    ]);
-    
-    api.setClientOption(playerId, "useInventory", false);
-    api.playSound(playerId, "levelup", 1, 1.5);
+  api.setClientOption(playerId, "cameraTint", [0.6, 0.2, 0.8, 0.4]);
+
+  api.setClientOption(playerId, "middleTextUpper", [
+    { str: "T R A V E L L I N G   T O\n\n", style: { color: "#ff55ff", fontSize: "1.2em", fontWeight: "bold" } },
+    { str: destName, style: { color: "white", fontSize: "3em", fontWeight: "bold" } }
+  ]);
+
+  api.setClientOption(playerId, "useInventory", false);
+  api.playSound(playerId, "levelup", 1, 1.5);
+
+  teleportTimers[playerId] = scheduleTimeout(() => {
+    delete teleportTimers[playerId];
+    const teleport = teleportingPlayers[playerId];
+    delete teleportingPlayers[playerId];
+    delete teleportIndexes[playerId];
+    if (!teleport || !isPlayerOnline(playerId)) return;
+
+    try {
+      api.setPosition(playerId, teleport.targetPos);
+      api.setClientOption(playerId, "cameraTint", null);
+      api.setClientOption(playerId, "middleTextUpper", "");
+      api.setClientOption(playerId, "useInventory", true);
+      api.playSound(playerId, "successfulBowHit", 1, 1);
+    } catch (e) {}
+  }, 3000);
 }
 
-export function tickTeleport() {
-    const now = api.now();
-    for (let pId in teleportingPlayers) {
-        if (now >= teleportingPlayers[pId].endTime) {
-            api.setPosition(pId, teleportingPlayers[pId].targetPos);
-            
-            api.setClientOption(pId, "cameraTint", null);
-            api.setClientOption(pId, "middleTextUpper", "");
-            api.setClientOption(pId, "useInventory", true);
-            
-            api.playSound(pId, "successfulBowHit", 1, 1);
-            delete teleportingPlayers[pId];
-        }
-    }
+export function cancelTeleport(playerId) {
+  if (teleportTimers[playerId]) cancelScheduled(teleportTimers[playerId]);
+  delete teleportTimers[playerId];
+  delete teleportingPlayers[playerId];
+  delete teleportIndexes[playerId];
 }
