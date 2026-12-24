@@ -52,6 +52,7 @@ import { binOnPlayerAttemptAltAction, binOnUiRequestResponded } from "./bin.js";
 import { initializeGame, shutdownGame, tickGame } from "./runtime.js";
 import { clearPlayerUI } from "./hud.js";
 import { playerMana, pkmCooldowns } from "./state.js";
+import { installAfterland } from "./afterland.js";
 
 const MOVES = {
   "Blast Burn": { dmg: 150, cd: 14.0, range: 18, cast: castBlastBurn },
@@ -429,3 +430,5 @@ globalThis.onPlayerUsedThrowable = (playerId, throwableName, throwableEId) => {
 globalThis.onPlayerFinishChargingItem = (playerId, used, itemName, duration) => {
     dragonOnPlayerFinishChargingItem(playerId, used, itemName, duration);
 };
+
+installAfterland();
