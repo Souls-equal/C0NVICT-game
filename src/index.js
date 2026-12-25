@@ -1,8 +1,4 @@
-import {
-  arcaneOnPlayerJoin, arcaneOnPlayerLeave, arcaneOnButton, arcaneOnShopBought,
-  arcaneOnAltAction, arcaneOnClick, arcaneOnAttemptChangeBlock,
-  arcaneOnWorldChangeBlock, arcaneCommand, awardSpellPoints, SP_REWARD
-} from "./arcane.js";
+import { arcaneInit, arcaneOnPlayerJoin, arcaneOnPlayerLeave, arcaneOnButton, arcaneOnShopBought, arcaneOnAltAction, arcaneOnClick, arcaneOnAttemptChangeBlock, arcaneOnWorldChangeBlock, arcaneTick, arcaneCommand, getArcaneRightInfo, getArcaneSpLines, awardSpellPoints, SP_REWARD } from "./arcane.js";
 import { castBlastBurn } from "./blast_burn.js";
 import { castEarthquake } from "./earthquake.js";
 import { castIcicleCrash } from "./icicle_crash.js";
@@ -10,50 +6,92 @@ import { castAstralBarrage } from "./astral_barrage.js";
 import { castDrillRun } from "./drill_run.js";
 import { castHurricane } from "./hurricane.js";
 import { castShadowSneak } from "./shadow_sneak.js";
+import { applySpellDamage } from "./utils.js";
 import { DROPPABLE_ITEMS } from "./constants.js";
-import { leaderBoard, refreshLeaderboard, updateLeaderboard, addKills, addDeaths } from "./leaderboard.js";
+import { playerMana, tickState } from "./state.js";
+import { buildLeaderboardDef, updateLeaderboard, addKills, addDeaths } from "./leaderboard.js";
+import { regenMana } from "./mana.js";
 import { setNameTag, announceJoin, announceChat } from "./nametags.js";
-import { handleSpellClick } from "./spells.js";
-import { setupHostileMob, onMobDamagedByPlayer, clearMobData, afterNiteArmorDamageByMob } from "./mobs.js";
-import { handleShopPurchase, refreshShopAvailability } from "./shop.js";
+import { handleSpellClick, processPendingFires, processBurningEntities } from "./spells.js";
+import { registerMobDrops, setupHostileMob, onMobDamagedByPlayer, clearMobData, randomDeathMessage } from "./mobs.js";
 import { applyPlayerCraftingRecipes } from "./crafting.js";
+import { registerShopItems, handleShopPurchase, refreshShopAvailability } from "./shop.js";
 import { handlePlayerCommand } from "./commands.js";
-import { setupPlayerDirectionArrows, setupMapMarkers, clearMapMarkers } from "./world.js";
-import {
-  onPlayerClickPet, onPlayerDamagingMeshEntityPet, onPlayerDamagingMobPet,
-  onMobDamagingPlayerPet, onPlayerLeavePet, onPlayerJoinPet
-} from "./pet.js";
+import { setupWorld, setupPlayerDirectionArrows } from "./world.js";
+import { TIPS } from "./tips.js";
+import { buildBrandUI } from "./hud.js";
+import { onPlayerClickPet, onPlayerDamagingMeshEntityPet, onPlayerDamagingMobPet, 
+         onMobDamagingPlayerPet, tickPet, onPlayerLeavePet, onPlayerJoinPet } from "./pet.js";
+import { afterNiteArmorDamageByMob } from "./armor.js";
+import { refreshLeaderboard } from "./podium.js";
 import { onPlayerJoinLeveling, onMobKilledLeveling } from "./leveling.js";
-import { onBossKilled, onBossCleanup, refreshBossNameTag, onBossDamaged } from "./bosses.js";
+import { tickBossArena, onBossKilled, onBossCleanup, refreshBossNameTag, onBossDamaged } from "./bosses.js";
+import { setupTraders, cleanupTraders, tickTraders, onTraderClick, onTraderAltAction, onTraderBought, isTraderShop, closeTraderShopOnPlayerToggle } from "./trades.js";
+import { startTutorial, tickTutorial, onTutorialMobKilled } from "./tutorial.js";
+import { handleQuestClick, handleQuestMobKilled, tickQuest, getQuestRightInfo, trackMobType, handleUiRequestResponded, spawnCrafterNPC, loadPlayerQuestState, selfHealNpcs, trackDragonKill } from "./quest.js";
+import { playCinematicIntro, tickIntro } from "./intro.js";
+import { handleTeleportClick, tickTeleport, handleTeleportResponse, selfHealWaypoints } from "./teleport.js";
+import { setupMapMarkers, tickMapMarkers } from "./mapMarkers.js";
+import { weatherOnPlayerJoin, weatherOnPlayerClick, weatherOnPlayerAttemptAltAction, weatherPlayerCommand, weatherTick } from "./weather.js";
 import {
-  onTraderClick, onTraderAltAction, onTraderBought, isTraderShop,
-  closeTraderShopOnPlayerToggle
-} from "./trades.js";
-import { startTutorial, onTutorialMobKilled } from "./tutorial.js";
-import {
-  handleQuestClick, handleQuestMobKilled, handleUiRequestResponded,
-  loadPlayerQuestState, spawnCrafterNPC, trackMobType
-} from "./quest.js";
-import { playCinematicIntro } from "./intro.js";
-import { handleTeleportClick, handleTeleportResponse, cancelTeleport } from "./teleport.js";
-import {
-  weatherOnPlayerJoin, weatherOnPlayerClick, weatherOnPlayerAttemptAltAction,
-  weatherPlayerCommand
-} from "./weather.js";
-import {
-  dragonOnPlayerJoin, dragonOnPlayerLeave, dragonOnPlayerClick,
+  dragonTick, dragonOnPlayerJoin, dragonOnPlayerLeave, dragonOnPlayerClick,
   dragonOnPlayerAltAction, dragonOnPlayerDamagingMeshEntity, dragonOnPlayerChat,
   dragonOnPlayerDamagingMob, dragonOnMobDamagingPlayer, dragonOnShopBought,
   dragonOnWorldSpawnMob, dragonOnMobDespawned, dragonOnClose,
   dragonOnPlayerClickUp, dragonOnPlayerJump, dragonOnPlayerUsedThrowable,
   dragonOnPlayerFinishChargingItem
 } from "./Ice_Fire.js";
-import { binOnPlayerAttemptAltAction, binOnUiRequestResponded } from "./bin.js";
-import { initializeGame, shutdownGame, tickGame } from "./runtime.js";
-import { clearPlayerUI } from "./hud.js";
-import { playerMana, pkmCooldowns } from "./state.js";
-import { installAfterland } from "./afterland.js";
+import { binOnPlayerAttemptAltAction, binOnUiRequestResponded, binTick } from "./bin.js";
 
+globalThis.__eqMeshes = globalThis.__eqMeshes || [];
+globalThis.__dmgQueue = globalThis.__dmgQueue || [];
+globalThis.__pkmCd = globalThis.__pkmCd || {};
+globalThis.__eqActive = true;
+
+const MAX_UI_ITEMS = 200;
+const MAX_UI_CHARS = 8000;
+const lastUiHash = {};
+
+const safeRightInfo = (pId, brandUI, questUI) => {
+  const arcaneUI = getArcaneRightInfo(pId);
+  if (arcaneUI) {
+    let arcaneJson = "";
+    try { arcaneJson = JSON.stringify(arcaneUI); } catch (e) { return; }
+    if (lastUiHash[pId] !== arcaneJson) {
+      try {
+        api.setClientOption(pId, "RightInfoText", arcaneUI);
+        lastUiHash[pId] = arcaneJson;
+      } catch (e) {}
+    }
+    return;
+  }
+  const brand = Array.isArray(brandUI) ? brandUI.slice(0, MAX_UI_ITEMS) : [];
+  const quest = Array.isArray(questUI) ? questUI.slice(0, MAX_UI_ITEMS) : [];
+  let ui = quest.length > 0 ? brand.concat([{ str: "\n\n" }]).concat(quest) : brand;
+  let json = "";
+  try {
+    json = JSON.stringify(ui);
+  } catch (e) {
+    return;
+  }
+  if (json.length > MAX_UI_CHARS) {
+    ui = brand;
+    json = JSON.stringify(ui);
+    if (json.length > MAX_UI_CHARS) return;
+  }
+  if (lastUiHash[pId] === json) return;
+  try {
+    api.setClientOption(pId, "RightInfoText", ui);
+    lastUiHash[pId] = json;
+  } catch (e) {
+    if (ui !== brand) {
+      try {
+        api.setClientOption(pId, "RightInfoText", brand);
+        lastUiHash[pId] = JSON.stringify(brand);
+      } catch (e2) {}
+    }
+  }
+};
 const MOVES = {
   "Blast Burn": { dmg: 150, cd: 14.0, range: 18, cast: castBlastBurn },
   "Earthquake": { dmg: 100, cd: 8.0, range: 9, cast: castEarthquake },
@@ -76,30 +114,34 @@ for (const pid of api.getPlayerIds()) {
   setupButtons(pid);
 }
 
+const leaderBoard = buildLeaderboardDef();
 const SPAWN_POS = [120.5, -174, 449.5];
 
 const refreshLevelTag = (playerId) => {
     setNameTag(playerId, "online");
 };
 
-initializeGame();
+setupWorld();
+registerMobDrops();
+registerShopItems();
+setupTraders();
+arcaneInit();
 
 const handlePlayerKilledOtherPlayer = (attackingPlayer, killedPlayer, damageDealt, withItem) => {
     addKills(attackingPlayer, 1, leaderBoard);
     addDeaths(killedPlayer, 1, leaderBoard);
 };
 
-globalThis.onPlayerJoin = (playerId, fromGameReset) => {
+onPlayerJoin = (playerId, fromGameReset) => {
     setupButtons(playerId);
 
     refreshLeaderboard();
     onPlayerJoinPet(playerId);
     dragonOnPlayerJoin(playerId);
-    arcaneOnPlayerJoin(playerId);
 
     setupMapMarkers(playerId);
     spawnCrafterNPC();
-    loadPlayerQuestState(playerId);
+    loadPlayerQuestState(playerId); 
 
     playerMana[playerId] = 100;
 
@@ -135,7 +177,7 @@ globalThis.onPlayerJoin = (playerId, fromGameReset) => {
     api.setItemStat(playerId, "Orange Baked Clay", "displayName", "Shrimp Pet Egg");
     api.setItemStat(playerId, "Yellow Baked Clay", "displayName", "Golem Pet Egg");
     api.setItemStat(playerId, "Light Blue Baked Clay", "displayName", "Ice Slime Pet Egg");
-
+    
     api.setClientOption(playerId, "inventoryColourOverride", "#629000");
     api.setClientOption(playerId, "lightingOverride", true);
     api.setClientOption(playerId, "skyBox", { type: "earth", vertexTint: [1, 1, 0] });
@@ -163,7 +205,7 @@ globalThis.onPlayerJoin = (playerId, fromGameReset) => {
     return null;
 };
 
-globalThis.onPlayerPressedButton = (playerId, buttonId) => {
+onPlayerPressedButton = (playerId, buttonId) => {
       if (arcaneOnButton(playerId, buttonId)) return;
   if (buttonId === "shadow_sneak") {
     globalThis.castPkmMove(playerId, "Shadow Sneak");
@@ -175,15 +217,15 @@ globalThis.castPkmMove = (casterId, rawName) => {
   const cfg = MOVES[key];
   if (!cfg) return false;
   const now = api.now();
-  pkmCooldowns[casterId] = pkmCooldowns[casterId] || {};
-  if (now < (pkmCooldowns[casterId][key] || 0)) return false;
-  pkmCooldowns[casterId][key] = now + cfg.cd * 1000;
+  globalThis.__pkmCd[casterId] = globalThis.__pkmCd[casterId] || {};
+  if (now < (globalThis.__pkmCd[casterId][key] || 0)) return false;
+  globalThis.__pkmCd[casterId][key] = now + cfg.cd * 1000;
   try { api.initiateMiddleScreenBar(casterId, Math.round(cfg.cd * 1000), true); } catch (e) {}
   cfg.cast(casterId);
   return true;
 };
 
-globalThis.playerCommand = (playerId, command) => {
+playerCommand = (playerId, command) => {
   if (weatherPlayerCommand(playerId, command)) return true;
       if (arcaneCommand(playerId, command)) return true;
 
@@ -195,8 +237,8 @@ globalThis.playerCommand = (playerId, command) => {
   return handlePlayerCommand(playerId, command);
 };
 
-globalThis.onPlayerAttemptAltAction = (playerId, x, y, z, block, targetEId) => {
-
+onPlayerAttemptAltAction = (playerId, x, y, z, block, targetEId) => {
+    
   const weatherResult = weatherOnPlayerAttemptAltAction(playerId, x, y, z, block, targetEId);
   if (weatherResult === "preventAction") return "preventAction";
       if (arcaneOnAltAction(playerId)) return "preventAction";
@@ -216,35 +258,32 @@ globalThis.onPlayerAttemptAltAction = (playerId, x, y, z, block, targetEId) => {
   }
 };
 
-globalThis.onPlayerLeave = (playerId, serverIsShuttingDown) => {
+onPlayerLeave = (playerId, serverIsShuttingDown) => {
     onPlayerLeavePet(playerId);
     dragonOnPlayerLeave(playerId);
-    arcaneOnPlayerLeave(playerId);
-    clearMapMarkers(playerId);
-    cancelTeleport(playerId);
-    clearPlayerUI(playerId);
+    delete lastUiHash[playerId];
 };
 
-globalThis.onPlayerChat = (playerId, message, channelName) => {
+onPlayerChat = (playerId, message, channelName) => {
     if (dragonOnPlayerChat(playerId, message) === false) return false;
     announceChat(playerId, message);
     return null;
 };
 
-globalThis.onPlayerDamagingMeshEntity = (playerId, damagedId, damageDealt, withItem) => {
+onPlayerDamagingMeshEntity = (playerId, damagedId, damageDealt, withItem) => {
     onPlayerDamagingMeshEntityPet(playerId, damagedId, damageDealt, withItem);
     dragonOnPlayerDamagingMeshEntity(playerId, damagedId);
 };
 
-globalThis.onPlayerDamagingOtherPlayer = (attackingPlayer, damagedPlayer, damageDealt, withItem, bodyPartHit, damagerDbId) => {
+onPlayerDamagingOtherPlayer = (attackingPlayer, damagedPlayer, damageDealt, withItem, bodyPartHit, damagerDbId) => {
     return "preventDamage";
 };
 
-globalThis.onMobKilledPlayer = (attackingMob, killedPlayer, damageDealt, withItem) => {
+onMobKilledPlayer = (attackingMob, killedPlayer, damageDealt, withItem) => {
     addDeaths(killedPlayer, 1, leaderBoard);
 };
 
-globalThis.onPlayerKilledMob = (playerId, mobId, damageDealt, withItem) => {
+onPlayerKilledMob = (playerId, mobId, damageDealt, withItem) => {
         if (onBossKilled(playerId, mobId, damageDealt, withItem)) {
         awardSpellPoints(playerId, SP_REWARD.boss);
         return;
@@ -256,20 +295,20 @@ globalThis.onPlayerKilledMob = (playerId, mobId, damageDealt, withItem) => {
     addKills(playerId, 1, leaderBoard);
 
     onMobKilledLeveling(playerId, refreshLevelTag);
-
+    
     onTutorialMobKilled(playerId);
     handleQuestMobKilled(playerId, mobId);
 };
 
-globalThis.onPlayerKilledOtherPlayer = (attackingPlayer, killedPlayer, damageDealt, withItem) => {
+onPlayerKilledOtherPlayer = (attackingPlayer, killedPlayer, damageDealt, withItem) => {
     handlePlayerKilledOtherPlayer(attackingPlayer, killedPlayer, damageDealt, withItem);
 };
 
-globalThis.onPlayerBoughtShopItem = (playerId, categoryKey, itemKey, item, userInput) => {
+onPlayerBoughtShopItem = (playerId, categoryKey, itemKey, item, userInput) => {
         if (arcaneOnShopBought(playerId, categoryKey, itemKey, item, userInput)) return "preventPurchase";
     if (dragonOnShopBought(playerId, categoryKey, itemKey)) return "preventPurchase";
-
-
+    
+    
     if (isTraderShop(categoryKey)) {
         onTraderBought(playerId, categoryKey, itemKey);
         return "preventPurchase";
@@ -277,23 +316,23 @@ globalThis.onPlayerBoughtShopItem = (playerId, categoryKey, itemKey, item, userI
     handleShopPurchase(playerId, categoryKey, itemKey);
 };
 
-globalThis.onInventoryUpdated = (playerId) => {
+onInventoryUpdated = (playerId) => {
     refreshShopAvailability(playerId);
 };
-globalThis.onPlayerAttemptChangeBlock = (playerId, x, y, z, fromBlock, toBlock) => {
+onPlayerAttemptChangeBlock = (playerId, x, y, z, fromBlock, toBlock) => {
     return arcaneOnAttemptChangeBlock(playerId, x, y, z, fromBlock, toBlock);
 };
-globalThis.onWorldChangeBlock = (x, y, z, fromBlock, toBlock, initiatorDbId, extraInfo) => {
+onWorldChangeBlock = (x, y, z, fromBlock, toBlock, initiatorDbId, extraInfo) => {
         arcaneOnWorldChangeBlock(x, y, z, fromBlock, toBlock);
     if (extraInfo && extraInfo.cause === "Explosion") return "preventChange";
 };
 
-globalThis.onPlayerDropItem = (playerId, x, y, z, itemName, itemAmount, fromIdx) => {
+onPlayerDropItem = (playerId, x, y, z, itemName, itemAmount, fromIdx) => {
     if (DROPPABLE_ITEMS.has(itemName) || itemName.includes(" Potion")) return;
     return "preventDrop";
 };
 
-globalThis.onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
+onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) => {
     weatherOnPlayerClick(playerId, wasAltClick, x, y, z, block, targetEId);
     dragonOnPlayerClick(playerId, wasAltClick, x, y, z, block, targetEId);
     onPlayerClickPet(playerId, wasAltClick);
@@ -304,22 +343,22 @@ globalThis.onPlayerClick = (playerId, wasAltClick, x, y, z, block, targetEId) =>
         arcaneOnClick(playerId, wasAltClick);
 };
 
-globalThis.onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
+onPlayerAltAction = (playerId, x, y, z, block, targetEId) => {
     dragonOnPlayerAltAction(playerId);
     onTraderAltAction(playerId, x, y, z, block, targetEId);
 };
 
-globalThis.onPlayerToggledShopMenu = (playerId, isOpen) => {
+onPlayerToggledShopMenu = (playerId, isOpen) => {
     closeTraderShopOnPlayerToggle(playerId, isOpen);
 };
 
-globalThis.onWorldSpawnMob = (mobId, mobType, x, y, z, mobHerdId, playSoundOnSpawn) => {
+onWorldSpawnMob = (mobId, mobType, x, y, z, mobHerdId, playSoundOnSpawn) => {
     setupHostileMob(mobId, mobType);
     trackMobType(mobId, mobType);
     dragonOnWorldSpawnMob(mobId, mobType);
 };
 
-globalThis.onPlayerDamagingMob = (playerId, mobId, damageDealt, withItem, damagerDbId) => {
+onPlayerDamagingMob = (playerId, mobId, damageDealt, withItem, damagerDbId) => {
     dragonOnPlayerDamagingMob(playerId, mobId);
     onMobDamagedByPlayer(mobId);
     onPlayerDamagingMobPet(playerId, mobId);
@@ -329,28 +368,145 @@ globalThis.onPlayerDamagingMob = (playerId, mobId, damageDealt, withItem, damage
     if (reduced !== undefined) return reduced;
 };
 
-globalThis.onMobDespawned = (mobId) => {
+onMobDespawned = (mobId) => {
     clearMobData(mobId);
     dragonOnMobDespawned(mobId);
 };
 
-globalThis.tick = tickGame;
+tick = (ms) => {
+  const eqNow = api.now();
 
-globalThis.onMobDamagingPlayer = (attackingMob, damagedPlayer, damageDealt, withItem) => {
+  try {
+    for (let i = globalThis.__eqMeshes.length - 1; i >= 0; i--) {
+      const m = globalThis.__eqMeshes[i];
+      try {
+        if (!m || !Number.isFinite(m.start) || !Number.isFinite(m.dur) || !Number.isFinite(m.delay) || !Number.isFinite(m.x) || !Number.isFinite(m.baseY) || !Number.isFinite(m.z) || !Number.isFinite(m.lift) || !Number.isFinite(m.phase)) {
+          try { api.deleteMeshEntity(m.id); } catch (e) {}
+          globalThis.__eqMeshes.splice(i, 1);
+          continue;
+        }
+        const elapsed = (eqNow - m.start) / 1000 - m.delay;
+        if (elapsed < 0) continue;
+        if (elapsed >= m.dur) {
+          try { api.deleteMeshEntity(m.id); } catch (e) {}
+          globalThis.__eqMeshes.splice(i, 1);
+          continue;
+        }
+        const p = elapsed / m.dur;
+        if (!Number.isFinite(p)) {
+          try { api.deleteMeshEntity(m.id); } catch (e) {}
+          globalThis.__eqMeshes.splice(i, 1);
+          continue;
+        }
+        const wave = p < 0.2 ? p / 0.2 : p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+        const shake = Math.sin(elapsed * 42 + m.phase) * 0.06 * wave;
+        const newY = m.baseY + m.lift * wave + shake;
+        if (!Number.isFinite(newY)) {
+          try { api.deleteMeshEntity(m.id); } catch (e) {}
+          globalThis.__eqMeshes.splice(i, 1);
+          continue;
+        }
+        api.setPosition(m.id, m.x, newY, m.z);
+      } catch (e) {
+        try { globalThis.__eqMeshes.splice(i, 1); } catch (e2) {}
+      }
+    }
+  } catch (e) {}
+
+  try {
+    for (let i = globalThis.__dmgQueue.length - 1; i >= 0; i--) {
+      const d = globalThis.__dmgQueue[i];
+      if (!d || !Number.isFinite(d.at)) {
+        try { globalThis.__dmgQueue.splice(i, 1); } catch (e) {}
+        continue;
+      }
+      if (eqNow >= d.at) {
+        globalThis.__dmgQueue.splice(i, 1);
+        try { applySpellDamage(d); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+  try { arcaneTick(); } catch (e) {}
+  try { tickPet(); } catch (e) {}
+  try { dragonTick(); } catch (e) {}
+  try { tickBossArena(); } catch (e) {}
+  try { tickTraders(); } catch (e) {}
+  try { tickQuest(); } catch (e) {}
+  try { tickTutorial(); } catch (e) {}
+  try { tickIntro(); } catch (e) {}
+  try { tickTeleport(); } catch (e) {}
+  try { tickMapMarkers(); } catch (e) {}
+  try { binTick(); } catch (e) {}
+  tickState.tickCount++;
+
+  try { selfHealNpcs(); } catch (e) {}
+  try { selfHealWaypoints(); } catch (e) {}
+
+  if (tickState.tickCount % 20 === 0) {
+    try { spawnCrafterNPC(); } catch (e) {}
+  }
+
+  if (tickState.tickCount % 1100 === 0) {
+    try {
+      let tip = TIPS[tickState.tipCount];
+      if (!tip) {
+        tickState.tipCount = 0;
+        tip = TIPS[0];
+      }
+      tickState.tipCount++;
+      api.broadcastMessage(tip, { color: "cyan" });
+    } catch (e) {}
+  }
+
+  try {
+    const pids = api.getPlayerIds();
+    if (pids.length === 0) return;
+
+    const pid = pids[tickState.tickCount % pids.length];
+    if (pid) updateLeaderboard(leaderBoard, pid);
+
+    const now = api.now();
+
+    pids.forEach((pId) => {
+      try {
+        regenMana(pId);
+      } catch (e) {}
+
+      let brandUI = [];
+      let questUI = [];
+      try {
+        brandUI = buildBrandUI(playerMana[pId], getArcaneSpLines(pId)) || [];
+      } catch (e) {}
+      try {
+        questUI = getQuestRightInfo(pId) || [];
+      } catch (e) {}
+
+      try {
+        safeRightInfo(pId, brandUI, questUI);
+      } catch (e) {}
+    });
+
+    try { processPendingFires(now); } catch (e) {}
+    try { processBurningEntities(now); } catch (e) {}
+    try { weatherTick(); } catch (e) {}
+  } catch (e) {}
+};
+
+onMobDamagingPlayer = (attackingMob, damagedPlayer, damageDealt, withItem) => {
     onMobDamagingPlayerPet(attackingMob, damagedPlayer);
     dragonOnMobDamagingPlayer(attackingMob, damagedPlayer);
     return afterNiteArmorDamageByMob(attackingMob, damagedPlayer, damageDealt, withItem);
 };
 
-globalThis.onPlayerAttemptOpenChest = (playerId, x, y, z, isMoonstoneChest, isIronChest) => {
+onPlayerAttemptOpenChest = (playerId, x, y, z, isMoonstoneChest, isIronChest) => {
 
 };
 
-globalThis.onPlayerMoveInvenItem = (playerId, fromIdx, toStartIdx, toEndIdx, amt) => {
+onPlayerMoveInvenItem = (playerId, fromIdx, toStartIdx, toEndIdx, amt) => {
 
 };
 
-globalThis.onUiRequestResponded = (playerId, uiRequestId, response) => {
+onUiRequestResponded = (playerId, uiRequestId, response) => {
     binOnUiRequestResponded(playerId, uiRequestId, response);
     handleUiRequestResponded(playerId, uiRequestId, response);
     handleTeleportResponse(playerId, uiRequestId, response);
@@ -358,7 +514,7 @@ globalThis.onUiRequestResponded = (playerId, uiRequestId, response) => {
 
 const _abc_spawn_ = [2.75, -174, 3.71];
 
-globalThis.onAttemptKillPlayer = (killedPlayer, attackingLifeform) => {
+onAttemptKillPlayer = (killedPlayer, attackingLifeform) => {
     const attackerType = api.getEntityType(attackingLifeform);
 
     let withItem = "Unknown";
@@ -378,7 +534,7 @@ globalThis.onAttemptKillPlayer = (killedPlayer, attackingLifeform) => {
             withItem
         );
     } else {
-        globalThis.onMobKilledPlayer(
+        onMobKilledPlayer(
             attackingLifeform,
             killedPlayer,
             damageDealt,
@@ -407,28 +563,26 @@ globalThis.onAttemptKillPlayer = (killedPlayer, attackingLifeform) => {
     return "preventDeath";
 };
 
-globalThis.onClose = (serverIsShuttingDown) => {
+onClose = (serverIsShuttingDown) => {
     onBossCleanup();
     dragonOnClose();
-    shutdownGame();
+    cleanupTraders();
 };
 
 api.setCallbackValueFallback("onAttemptKillPlayer", "preventDeath");
 
-globalThis.onPlayerClickUp = (playerId, wasAltClick) => {
+onPlayerClickUp = (playerId, wasAltClick) => {
     dragonOnPlayerClickUp(playerId, wasAltClick);
 };
 
-globalThis.onPlayerJump = (playerId) => {
+onPlayerJump = (playerId) => {
     dragonOnPlayerJump(playerId);
 };
 
-globalThis.onPlayerUsedThrowable = (playerId, throwableName, throwableEId) => {
+onPlayerUsedThrowable = (playerId, throwableName, throwableEId) => {
     dragonOnPlayerUsedThrowable(playerId, throwableName, throwableEId);
 };
 
-globalThis.onPlayerFinishChargingItem = (playerId, used, itemName, duration) => {
+onPlayerFinishChargingItem = (playerId, used, itemName, duration) => {
     dragonOnPlayerFinishChargingItem(playerId, used, itemName, duration);
 };
-
-installAfterland();
