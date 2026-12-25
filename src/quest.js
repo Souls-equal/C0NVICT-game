@@ -31,37 +31,34 @@ function getSkinSet(skinName) {
     };
 }
 
+function getHeadOnlySkin(skinName) {
+    return { head: skinName };
+}
+
 const QUESTS = {
     "dealer_q1": { title: "Dealer (1/1)", desc: "Kill 10 Draugr Zombies", target: [-42, -172, 17], goal: 10, mobType: "Draugr Zombie", label: "Zombies", step: 1 },
     "dealer_q2": { title: "Dealer (1/1)", desc: "Return to Quest Dealer", returnNpc: "dealer", step: 1 },
     "go_captain": { title: "Next Quest", desc: "Talk to Captain", target: [64, -174, -47], label: "Captain", step: 2 },
-
     "captain_q1": { title: "Captain (1/1)", desc: "Kill 15 Cave Golems", target: [70, -172, -47], goal: 15, mobType: "Cave Golem", label: "Caves", step: 2 },
     "captain_q2": { title: "Captain (1/1)", desc: "Return to Captain", returnNpc: "captain", step: 2 },
     "go_general": { title: "Next Quest", desc: "Talk to General", target: [-27, -174, -47], label: "General", step: 3 },
-
     "general_q1": { title: "General (1/2)", desc: "Kill 15 Draugr Skeletons", target: [2, -167, -63], goal: 15, mobType: "Draugr Skeleton", label: "Skeletons", step: 3 },
     "general_q2": { title: "General (1/2)", desc: "Return to General", returnNpc: "general", step: 3 },
     "general_q3": { title: "General (2/2)", desc: "Kill 10 Draugr Huntress", target: [12, -173, -68], goal: 10, mobType: "Draugr Huntress", label: "Huntress", step: 3 },
     "general_q4": { title: "General (2/2)", desc: "Return to General", returnNpc: "general", step: 3 },
     "go_farmer": { title: "Next Quest", desc: "Talk to Farmer", target: [194, -173, 98], label: "Farmer", step: 4 },
-
     "farmer_q1": { title: "Farmer (1/2)", desc: "Kill 15 Frost Skeletons", target: [191, -171, 98], goal: 15, mobType: "Frost Skeleton", label: "Frost", step: 4 },
     "farmer_q2": { title: "Farmer (1/2)", desc: "Return to Farmer", returnNpc: "farmer", step: 4 },
     "farmer_q3": { title: "Farmer (2/2)", desc: "Kill 5 Crones", target: [175, -171, 104], goal: 5, mobType: "Crone", label: "Crones", step: 4 },
     "farmer_q4": { title: "Farmer (2/2)", desc: "Return to Farmer", returnNpc: "farmer", step: 4 },
-
     "go_crafter": { title: "Next Quest", desc: "Talk to Element Crafter", target: [36, -174, 173], label: "Crafter", step: 5 },
     "go_keeper": { title: "Next Quest", desc: "Talk to Lighthouse Keeper", target: [115, -166, 180], label: "Keeper", step: 6 },
-
     "keeper_q1": { title: "Keeper (1/1)", desc: "Kill 15 Iron Guardians", target: [120, -166, 190], goal: 15, mobType: "Iron Guardian", label: "Guardians", step: 6 },
     "keeper_q2": { title: "Keeper (1/1)", desc: "Return to Keeper", returnNpc: "keeper", step: 6 },
     "go_doctor": { title: "Next Quest", desc: "Talk to Doctor Isotope", target: [173, -174, -90], label: "Doctor", step: 7 },
-
     "doctor_q1": { title: "Doctor (1/1)", desc: "Kill 20 Scorpions", target: [180, -174, -90], goal: 20, mobType: "Scorpion", label: "Scorpions", step: 7 },
     "doctor_q2": { title: "Doctor (1/1)", desc: "Return to Doctor", returnNpc: "doctor", step: 7 },
     "go_slayer": { title: "Next Quest", desc: "Talk to Dragon Slayer", target: [-141, -174, 111], label: "Slayer", step: 8 },
-
     "slayer_q1": { title: "Slayer (1/3)", desc: "Kill 1 Dragon", target: [-141, -160, 111], goal: 1, mobType: "Dragon", label: "Fire", step: 8 },
     "slayer_q2": { title: "Slayer (1/3)", desc: "Return to Slayer", returnNpc: "slayer", step: 8 },
     "slayer_q3": { title: "Slayer (2/3)", desc: "Kill 1 Storm Dragon", target: [-141, -160, 111], goal: 1, mobType: "Storm Dragon", label: "Storm", step: 8 },
@@ -101,29 +98,56 @@ function savePlayerQuestState(playerId) {
     }
 }
 
+function tryCreatePerson(skinName) {
+    let npcId = null;
+    try {
+        npcId = api.attemptCreateMeshEntity("Person", { size: 1, textures: getSkinSet(skinName) });
+    } catch (e) {
+        try { api.log("[NPC] Full-body create failed for skin " + skinName + ": " + e); } catch (e2) {}
+    }
+    if (!npcId) {
+        try {
+            npcId = api.attemptCreateMeshEntity("Person", { size: 1, textures: getHeadOnlySkin(skinName) });
+        } catch (e) {
+            try { api.log("[NPC] Head-only create failed for skin " + skinName + ": " + e); } catch (e2) {}
+        }
+    }
+    return npcId;
+}
+
 export function selfHealNpcs() {
     for (const def of NPC_DEFS) {
-        const existingId = api.getLobbyDbValue(def.dbKey);
+        try {
+            const rawExisting = api.getLobbyDbValue(def.dbKey);
+            if (rawExisting !== null && rawExisting !== undefined && rawExisting !== "" && rawExisting !== 0) {
+                const existingId = typeof rawExisting === "string" ? parseInt(rawExisting, 10) : rawExisting;
+                let valid = false;
+                if (!isNaN(existingId)) {
+                    try { valid = api.checkValid(existingId); } catch (e) {}
+                }
+                if (valid) continue;
+                try { api.deleteLobbyDbValue(def.dbKey); } catch (e) {}
+            }
 
-        if (existingId && api.checkValid(existingId)) continue;
+            const npcId = tryCreatePerson(def.skin);
+            if (!npcId) {
+                try { api.log("[NPC] Cannot spawn " + def.key + " (skin=" + def.skin + ")"); } catch (e) {}
+                continue;
+            }
 
-        if (existingId) {
-            try { api.deleteLobbyDbValue(def.dbKey); } catch (e) {}
+            api.setPosition(npcId, def.defaultPos);
+            api.setEntityRotation(npcId, 0, def.rot, 0);
+            api.setTargetedPlayerSettingForEveryone(npcId, "interactable", true, true);
+            api.setTargetedPlayerSettingForEveryone(npcId, "interactionPrompt", def.prompt, true);
+            api.setTargetedPlayerSettingForEveryone(npcId, "lockHeadToBody", true, true);
+            api.setTargetedPlayerSettingForEveryone(npcId, "nameTagInfo", {
+                content: [{ str: def.name, style: { color: "white", fontWeight: "bold" } }]
+            }, true);
+
+            api.setLobbyDbValue(def.dbKey, npcId);
+        } catch (e) {
+            try { api.log("[NPC] Error for " + def.key + ": " + e); } catch (e2) {}
         }
-
-        const npcId = api.attemptCreateMeshEntity("Person", { size: 1, textures: getSkinSet(def.skin) });
-        if (!npcId) continue;
-
-        api.setPosition(npcId, def.defaultPos);
-        api.setEntityRotation(npcId, 0, def.rot, 0);
-        api.setTargetedPlayerSettingForEveryone(npcId, "interactable", true, true);
-        api.setTargetedPlayerSettingForEveryone(npcId, "interactionPrompt", def.prompt, true);
-        api.setTargetedPlayerSettingForEveryone(npcId, "lockHeadToBody", true, true);
-        api.setTargetedPlayerSettingForEveryone(npcId, "nameTagInfo", {
-            content: [{ str: def.name, style: { color: "white", fontWeight: "bold" } }]
-        }, true);
-
-        api.setLobbyDbValue(def.dbKey, npcId);
     }
 }
 
@@ -139,10 +163,7 @@ export function spawnCrafterNPC() {
     if (!data || !Array.isArray(data.pos) || data.pos.length !== 3) return;
     if (data.id && api.checkValid(data.id)) return;
 
-    const npcId = api.attemptCreateMeshEntity("Person", {
-        size: 1,
-        textures: getSkinSet("portal_mage")
-    });
+    const npcId = tryCreatePerson("portal_mage");
 
     if (npcId) {
         api.setPosition(npcId, [data.pos[0], data.pos[1] + 1, data.pos[2]]);
